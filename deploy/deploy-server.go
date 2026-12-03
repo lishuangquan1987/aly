@@ -2,13 +2,21 @@
 //
 // 用法: go run deploy-server.go [password]
 //   如果不传密码参数，会从 STDIN 或 SSH_ASKPASS 获取
-// 前置: 本机已安装 Go + OpenSSH 客户端
+// 前置: 本机已安装 Go + OpenSSH 客户端；WSL 内 docker 可用且镜像已存在
+//
+//	（默认 golang:1.27.4-bookworm，可用 ALY_GO_IMAGE 覆盖）。
+//
+// 构建在容器内完成（--rm 用完即毁）：工具链版本由镜像 tag 固定（server/go.mod
+// 声明 go 1.27.4），不再依赖宿主 GOPATH/GOROOT 的健康度（本机 XP 轨会把
+// GOROOT 指向 1.10.8）。离线构建（--network none + GOPROXY=off）依赖宿主
+// 模块缓存。SSH 部署仍在宿主执行。
 
 package main
 
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -23,6 +31,13 @@ const (
 	remoteDir = "/root/lishuangquan/aly/"
 	binary    = "aly-server-linux-amd64"
 	port      = "7000"
+
+	// 容器构建：镜像内 Go 即 1.27.4（GOTOOLCHAIN=local 禁止自动下载），
+	// GOPROXY=off 配合 --network none 强制离线，依赖全部来自宿主缓存。
+	defaultGoImage = "golang:1.27.4-bookworm"
+	buildEnvArgs   = "-e HOME=/tmp -e GOCACHE=/tmp/gocache -e GOTOOLCHAIN=local " +
+		"-e GOPROXY=off -e CGO_ENABLED=0 -e GOPATH=/go " +
+		"-e GOOS=linux -e GOARCH=amd64"
 )
 
 // const (
@@ -34,9 +49,11 @@ const (
 // )
 
 var (
-	scriptDir string
-	serverDir string
+	scriptDir string // 仓库根（Windows 绝对路径）
+	serverDir string // 仓库 server 目录（Windows）
 	localPath string
+	goImage   string
+	gopath    string // 宿主模块缓存（容器挂载用）
 )
 
 func mustInit() {
@@ -58,6 +75,117 @@ func mustInit() {
 
 	serverDir = filepath.Join(scriptDir, "server")
 	localPath = filepath.Join(serverDir, binary)
+
+	goImage = os.Getenv("ALY_GO_IMAGE")
+	if goImage == "" {
+		goImage = defaultGoImage
+	}
+	gopath = strings.TrimSpace(os.Getenv("GOPATH"))
+	if gopath == "" {
+		home, _ := os.UserHomeDir()
+		gopath = filepath.Join(home, "go")
+	}
+
+	// 与 deploy-publish.go 对齐的前置校验：仓库必须是盘符绝对路径
+	//（Docker 只能挂载 /mnt/<盘符>），模块缓存必须已存在（离线构建依赖它；
+	// 不存在时 Docker 会静默创建空目录，报出难懂的缺模块错误）。
+	if len(scriptDir) < 3 || scriptDir[1] != ':' {
+		fmt.Printf("  [ERROR] 仓库路径必须是盘符绝对路径: %s\n", scriptDir)
+		os.Exit(1)
+	}
+	if st, err := os.Stat(filepath.Join(gopath, "pkg", "mod")); err != nil || !st.IsDir() {
+		fmt.Printf("  [ERROR] 宿主模块缓存不存在: %s（先在宿主跑一次 go mod download）\n",
+			filepath.Join(gopath, "pkg", "mod"))
+		os.Exit(1)
+	}
+}
+
+// winToWsl 把 Windows 盘符路径转换成 WSL/Docker 能识别的 /mnt/<盘符> 路径
+// （与 deploy-client.go / deploy-publish.go 同款）。
+func winToWsl(winPath string) string {
+	if len(winPath) < 2 {
+		return winPath
+	}
+	drive := strings.ToLower(string(winPath[0]))
+	rest := strings.ReplaceAll(winPath[2:], "\\", "/")
+	return "/mnt/" + drive + rest
+}
+
+// shQuote 把任意字符串安全地嵌进 bash 命令串（deploy-client.go 同款，审查 M29）。
+func shQuote(s string) string {
+	return "'" + strings.Replace(s, "'", `'\''`, -1) + "'"
+}
+
+// buildInContainer 在 golang:1.27.4-bookworm 容器里交叉编译 linux/amd64 服务端。
+// 源码只读挂载、产物写 /out 再回拷仓库；容器 --rm 用完即毁。
+func buildInContainer() error {
+	tmpDir, err := os.MkdirTemp("", "aly-server-build-")
+	if err != nil {
+		return fmt.Errorf("创建临时产物目录失败: %v", err)
+	}
+	defer os.RemoveAll(tmpDir)
+	if len(tmpDir) < 3 || tmpDir[1] != ':' {
+		return fmt.Errorf("临时产物目录必须是盘符绝对路径（Docker 只能挂载 /mnt/<盘符>）: %s", tmpDir)
+	}
+
+	cmd := "docker run --rm --network none" +
+		" " + buildEnvArgs +
+		" -w /src/server" +
+		" -v " + shQuote(winToWsl(serverDir)+":/src/server:ro") +
+		" -v " + shQuote(winToWsl(filepath.Join(gopath, "pkg", "mod"))+":/go/pkg/mod") +
+		" -v " + shQuote(winToWsl(tmpDir)+":/out") +
+		" " + shQuote(goImage) +
+		" go build -trimpath -ldflags=-s -o " + shQuote("/out/"+binary) + " ."
+	c := exec.Command("wsl", "bash", "-c", cmd)
+	c.Stdout = os.Stdout
+	c.Stderr = os.Stderr
+	if err := c.Run(); err != nil {
+		return fmt.Errorf("容器内构建失败: %v", err)
+	}
+
+	// 回拷仓库（名字不变，后续 scp 目标路径依赖它）。同目录临时文件 + Rename
+	// 原子替换：失败保留旧产物，不留半成品（deploy-publish.go 同款）。
+	in, err := os.Open(filepath.Join(tmpDir, binary))
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	if err := os.MkdirAll(filepath.Dir(localPath), 0o755); err != nil {
+		return err
+	}
+	tmpDst, err := os.CreateTemp(filepath.Dir(localPath), binary+"-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmpDst.Name()
+	if _, err := io.Copy(tmpDst, in); err != nil {
+		tmpDst.Close()
+		os.Remove(tmpPath)
+		return err
+	}
+	if err := tmpDst.Close(); err != nil {
+		os.Remove(tmpPath)
+		return err
+	}
+	if err := os.Rename(tmpPath, localPath); err != nil {
+		os.Remove(tmpPath)
+		return fmt.Errorf("替换 %s 失败: %v", localPath, err)
+	}
+	return nil
+}
+
+// preflightBuild 在构建前确认 docker 与镜像可用（缺失时给出 pull 提示）。
+func preflightBuild() error {
+	c := exec.Command("wsl", "bash", "-c", "docker version --format '{{.Server.Version}}'")
+	if err := c.Run(); err != nil {
+		return fmt.Errorf("WSL 内 docker 不可用（确认已安装 WSL、启动 Docker 并开启 WSL 集成）: %v", err)
+	}
+	check := exec.Command("wsl", "bash", "-c",
+		"docker image inspect "+shQuote(goImage)+" --format '{{.Id}}'")
+	if err := check.Run(); err != nil {
+		return fmt.Errorf("镜像不存在: %s\n         请先执行: wsl docker pull %s", goImage, goImage)
+	}
+	return nil
 }
 
 // runCmd runs a command, streaming stdout/stderr to the console.
@@ -261,16 +389,16 @@ func main() {
 		os.Exit(1)
 	}
 
-	// ── Step 1: Build ────────────────────────
+	// ── Step 1: Build (in container) ─────────
 	fmt.Println(strings.Repeat("=", 50))
-	fmt.Printf("  [1/5] Building %s (linux/amd64) ...\n", binary)
-	env := append(os.Environ(), "GOOS=linux", "GOARCH=amd64")
-	cmd := exec.Command("go", "build", "-o", binary, ".")
-	cmd.Dir = serverDir
-	cmd.Env = env
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
+	fmt.Printf("  [1/5] Preflight (docker / image) ...\n")
+	if err := preflightBuild(); err != nil {
+		fmt.Printf("[ERROR] %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Printf("  image=%s\n", goImage)
+	fmt.Printf("  [1/5] Building %s (linux/amd64, in container) ...\n", binary)
+	if err := buildInContainer(); err != nil {
 		fmt.Printf("[ERROR] Build failed: %v\n", err)
 		os.Exit(1)
 	}

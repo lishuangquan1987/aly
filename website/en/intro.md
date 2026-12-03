@@ -21,9 +21,9 @@ Aly is a **self-contained automatic update system for desktop applications**: pu
 
 | Component | Role | Stack |
 |---|---|---|
-| **aly-server** | Project metadata, file storage, REST API | Go 1.27.3 · Gin · Ent · SQLite |
+| **aly-server** | Project metadata, file storage, REST API | Go 1.27.4 · Gin · Ent · SQLite |
 | **aly-publish** | Publish CLI: configure, diff, stage, push | Go 1.25 · cobra |
-| **aly-publish-gui** | Desktop publisher that wraps the CLI | Go 1.27.3 · MyGo native UI (primary); the historical C# build (.NET 8 · Avalonia 12.1) is kept as an option |
+| **aly-publish-gui** | Desktop publisher that wraps the CLI | Go 1.27.4 · MyGo native UI (primary); the historical C# build (.NET 8 · Avalonia 12.1) is kept as an option |
 | **aly-client** | End-user updater | Go 1.10.8 (XP track) / modern Go (cross-platform track) |
 | **aly-client-ui** | Optional update window | Windows: walk (XP) · Linux: MyGo + GTK3 |
 

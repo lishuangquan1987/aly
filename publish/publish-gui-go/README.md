@@ -114,11 +114,11 @@ Go 版已是**默认**实现（含 `release` 事件自动发布）。如需临�
 
 ## 构建
 
-需要 Go 1.27.3（MyGo 0.8.3 要求），并确保 `GOROOT` 指向该工具链。Windows 上如果全局
+需要 Go 1.27.4（MyGo 0.8.3 要求），并确保 `GOROOT` 指向该工具链。Windows 上如果全局
 `GOROOT` 指向 Go 1.10（XP client 的开发环境），先覆盖：
 
 ```powershell
-$env:GOROOT = 'D:\Install\go1.27.3'   # 本机路径，按实际安装调整
+$env:GOROOT = 'D:\Install\go1.27.4'   # 本机路径，按实际安装调整
 $env:GO111MODULE = 'on'
 $env:GOARCH = 'amd64'                  # 全局 GOARCH 可能是 386（XP client），必须覆盖
 $env:GOOS = 'windows'

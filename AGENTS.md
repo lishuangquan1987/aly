@@ -129,7 +129,7 @@
   `C:\Users\5001494\.agents\skills\mygo`（DeepSeek Harness 中对应技能名 `mygo`）。
 - 技能内的 `reference/architecture.md`、`reference/views.md`、`reference/controls/*.md` 是 native UI
   的权威参考；API 以 `go.mod` 锁定的 MyGo 版本（当前 v0.8.3）源码为准，技能按更新版本编写时注意核对差异。
-- 约束：Go 1.27.3；纯 Go、无 cgo；只用 native UI（`ui` 包），不使用 WebView/HTML/JS。
+- 约束：Go 1.27.4；纯 Go、无 cgo；只用 native UI（`ui` 包），不使用 WebView/HTML/JS。
 - 本模块遵循 Go 规范，不套用上面的 C#/XAML 命名规则；构建、测试与发布口径见
   `publish/publish-gui-go/README.md` 与根 `README.md`。
 

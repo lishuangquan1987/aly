@@ -60,7 +60,7 @@ Go 1.25+ 可编译以下目标（预构建只发布 Windows/Linux）：
 
 ## Linux GUI
 
-基于 [MyGo](https://github.com/egoist/mygo) 0.8.3（纯 Go、无 cgo）+ Go 1.27.3，运行时仅依赖 GTK3：
+基于 [MyGo](https://github.com/egoist/mygo) 0.8.3（纯 Go、无 cgo）+ Go 1.27.4，运行时仅依赖 GTK3：
 
 ```sh
 cd client/aly-client-ui
@@ -76,7 +76,7 @@ Release 工作流会构建并上传 **4 个 GUI 资产**（见 `.github/workflow
 - `AlyPublish-win-x64.zip`：Windows 便携包，解压即用；
 - `AlyPublish-linux-x64.zip`、`AlyPublish-linux-arm64.zip`：Linux 安装包压缩包，包内另有 `install.sh` / `uninstall.sh`；解压后先 `chmod +x install.sh`（zip 不保留可执行位）再 `./install.sh` 装到 `/opt/aly/AlyPublish`（`--prefix` 可改；`install.sh` 会替 payload 里的可执行文件补齐 0755）。
 
-发布 CLI 与终端更新器**不单独上传资产**：它们只随 GUI 包分发。payload 铺装由 release 工作流的内联 pwsh 步骤（`Stage the package payload`）完成——按各平台产物铺成上面的布局、拷入对应 `payload.json`、断言 10 项（9 个二进制 + 清单）全部到位，缺任一即构建失败；本地开发走 `publish/deploy-publish.bat`。
+发布 CLI 与终端更新器**不单独上传资产**：它们只随 GUI 包分发。payload 铺装由 release 工作流的内联 pwsh 步骤（`Stage the package payload`）完成——按各平台产物铺成上面的布局、拷入对应 `payload.json`、断言 10 项（9 个二进制 + 清单）全部到位，缺任一即构建失败；本地开发走 `deploy/deploy-publish.bat`。
 
 从源码构建 `publish-gui-go`：
 

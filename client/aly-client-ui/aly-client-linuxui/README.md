@@ -1,6 +1,6 @@
 # aly-client-linuxui
 
-Linux 图形前端（MyGo 0.8.3 **原生 UI**，Go 1.27.3）。与 Windows 的
+Linux 图形前端（MyGo 0.8.3 **原生 UI**，Go 1.27.4）。与 Windows 的
 `aly-client-winui` 功能对齐：`auto/check/update/rollback/silent`、下载进度/
 暂停继续、错误分阶段重试、强制更新倒计时、中英 i18n、单实例转发、
 UI 自身替换重启、启动时更新器自更新。
@@ -20,7 +20,7 @@ UI 自身替换重启、启动时更新器自更新。
 
 ## 构建
 
-需要 Go 1.27.3（MyGo 要求）；项目通过 `go.mod` 的 tool 固定 MyGo v0.8.3：
+需要 Go 1.27.4（MyGo 要求）；项目通过 `go.mod` 的 tool 固定 MyGo v0.8.3：
 
 ```sh
 go tool mygo vet

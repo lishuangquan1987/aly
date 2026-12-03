@@ -60,7 +60,7 @@ Platform differences are built in: executable file names (`.exe` on Windows), pr
 
 ## Linux GUI
 
-Built on [MyGo](https://github.com/egoist/mygo) 0.8.3 (pure Go, no cgo) + Go 1.27.3, with GTK3 as the only runtime dependency:
+Built on [MyGo](https://github.com/egoist/mygo) 0.8.3 (pure Go, no cgo) + Go 1.27.4, with GTK3 as the only runtime dependency:
 
 ```sh
 cd client/aly-client-ui
@@ -76,7 +76,7 @@ The Release workflow builds and uploads **four GUI assets** (see `.github/workfl
 - `AlyPublish-win-x64.zip`: a portable bundle that runs after extraction;
 - `AlyPublish-linux-x64.zip`, `AlyPublish-linux-arm64.zip`: Linux packages (with `install.sh` / `uninstall.sh` inside); after extraction run `chmod +x install.sh` (the zip does not preserve the executable bit), then `./install.sh` to install into `/opt/aly/AlyPublish` (`--prefix` overrides; `install.sh` also restores the 0755 bits on the payload executables).
 
-The publish CLI and the terminal updaters are **not** uploaded as standalone assets: they ship only inside the GUI package. The payload is staged by the inline pwsh step (`Stage the package payload`): it lays out the per-platform artifacts into the layout above, copies the platform's `payload.json`, and asserts all 10 items (9 binaries + the manifest) are present; for local development `publish/deploy-publish.bat` copies the same file names into the GUI output directory.
+The publish CLI and the terminal updaters are **not** uploaded as standalone assets: they ship only inside the GUI package. The payload is staged by the inline pwsh step (`Stage the package payload`): it lays out the per-platform artifacts into the layout above, copies the platform's `payload.json`, and asserts all 10 items (9 binaries + the manifest) are present; for local development `deploy/deploy-publish.bat` copies the same file names into the GUI output directory.
 
 Building `publish-gui-go` from source:
 

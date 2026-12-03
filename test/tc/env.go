@@ -7,7 +7,7 @@ package tc
 //  1. **只用标准库**：任何装了 Go 的机器可直接 go run / go test，不引第三方依赖。
 //  2. **每条用例独立**：前置现场由 Env 显式构造，不依赖前一条用例的遗留状态。
 //  3. **失败可诊断**：断言失败带"期望 / 实际 / 现场路径"，日志尾部自动附上。
-//  4. **工具链口径显式**：server 需 ≥go1.27.3（server/go.mod 声明 go 1.27.3），
+//  4. **工具链口径显式**：server 需 ≥go1.27.4（server/go.mod 声明 go 1.27.4），
 //     publish-cli 需 ≥go1.25（go.mod 声明 go 1.25.0）；
 //     aly-client 必须 go1.10.8 + GOARCH=386（XP 兼容），见 RepoRoot 与 Go1xx 常量。
 

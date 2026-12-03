@@ -669,7 +669,7 @@ aly-client.exe self_update
 （`self_update` 管不到 UI）。
 
 > **平台**：Windows 为 `aly-client-ui.exe`（Go 1.10.8/386/walk，XP 兼容）；
-> Linux 为 `aly-client-ui`（无扩展名，Go 1.27.3 + MyGo 0.8.3 原生 UI，运行时
+> Linux 为 `aly-client-ui`（无扩展名，Go 1.27.4 + MyGo 0.8.3 原生 UI，运行时
 > 依赖 GTK3），同目录更新器为 `aly-client`（无 `.exe`）。两者 CLI、标准 JSON、
 > journal 与 `-finish-self-update` 语义一致。
 
@@ -771,7 +771,7 @@ Linux 同参数（无 `.exe`）：
 ./aly-client-ui -mode rollback -lang zh-CN
 ```
 
-Linux 构建/部署（Go 1.27.3）：
+Linux 构建/部署（Go 1.27.4）：
 
 ```sh
 cd client/aly-client-ui

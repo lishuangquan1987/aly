@@ -302,7 +302,7 @@ go build -ldflags="-s -w -H=windowsgui" -o aly-client-ui.exe aly/client/aly-clie
 > `go build` links automatically. Do **not** delete it, otherwise the UI fails at
 > startup with `TTM_ADDTOOL failed`.
 >
-> The Linux UI (`client/aly-client-ui/aly-client-linuxui`) uses MyGo 0.8.3 + Go 1.27.3
+> The Linux UI (`client/aly-client-ui/aly-client-linuxui`) uses MyGo 0.8.3 + Go 1.27.4
 > and is built separately:
 >
 > ```sh

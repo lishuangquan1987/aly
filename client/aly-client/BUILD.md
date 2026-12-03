@@ -69,7 +69,7 @@ GOPATH=/tmp/aly-gopath GO111MODULE=off GOOS=linux GOARCH=amd64 CGO_ENABLED=0 \
   go build -trimpath -o aly-client aly/client/aly-client
 ```
 
-Go 1.27.3 交叉编译；产物无扩展名。完整两件套（更新器 + MyGo UI）用
+Go 1.27.4 交叉编译；产物无扩展名。完整两件套（更新器 + MyGo UI）用
 `client/aly-client-ui/build-linux.sh`（Windows 用 `build-linux.ps1`）。
 
 > Windows XP 仍必须用 Go 1.10.8/386 构建；不要用 Go 1.27 产物替代。

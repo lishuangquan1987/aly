@@ -5,7 +5,7 @@
 | 平台 | 目录 | 产物 | 工具链 | 说明 |
 |------|------|------|--------|------|
 | Windows XP+ | `aly-client-winui/` | `aly-client-ui.exe` | Go 1.10.8 + GOARCH=386 + walk | 屏幕右下角 topmost，XP 兼容；见 `aly-client-winui/BUILD.md` |
-| Linux amd64/arm64 | `aly-client-linuxui/` | `aly-client-ui` | Go 1.27.3 + MyGo 0.8.3 原生 UI | 依赖 GTK3；见 `aly-client-linuxui/README.md` |
+| Linux amd64/arm64 | `aly-client-linuxui/` | `aly-client-ui` | Go 1.27.4 + MyGo 0.8.3 原生 UI | 依赖 GTK3；见 `aly-client-linuxui/README.md` |
 
 ## 部署布局（两平台一致）
 

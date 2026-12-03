@@ -90,11 +90,11 @@
 
 | 用途 | 工具链 | 常量 | 说明 |
 |---|---|---|---|
-| server / publish-cli | **go1.27.3**（建议） | `tc.Go126` | `server/go.mod` 声明 `go 1.27.3`（需 ≥1.27.3）；`publish-cli/go.mod` 声明 `go 1.25.0`。本地可用 `ALY_GO126` 显式指定路径 |
+| server / publish-cli | **go1.27.4**（建议） | `tc.Go126` | `server/go.mod` 声明 `go 1.27.4`（需 ≥1.27.4）；`publish-cli/go.mod` 声明 `go 1.25.0`。本地可用 `ALY_GO126` 显式指定路径 |
 | aly-client / aly-client-ui / fake_main **生产产物** | **go1.10.8** | `tc.Go1108` | XP 兼容口径，必须 `GOARCH=386`；现代测试运行器不改变该发布约束 |
-| aly-client 组件测试运行器 | **go1.27.3** | `tc.Go126` | 现有测试使用 `t.Cleanup` / `t.TempDir` 等现代 testing API；仍在 GOPATH 模式、Windows/386 下运行，生产代码另由 Go 1.10.8 编译验证 |
+| aly-client 组件测试运行器 | **go1.27.4** | `tc.Go126` | 现有测试使用 `t.Cleanup` / `t.TempDir` 等现代 testing API；仍在 GOPATH 模式、Windows/386 下运行，生产代码另由 Go 1.10.8 编译验证 |
 | aly-client-winui 组件测试 | **go1.10.8** | `tc.Go1108` | 与 XP 生产工具链一致，GOPATH 模式、Windows/386 |
-| Linux aly-client + aly-client-linuxui | **go1.27.3** | 无（module tool 固定） | MyGo 0.8.3 原生 UI；纯 Go/无 cgo，可交叉编译；运行需 GTK3 |
+| Linux aly-client + aly-client-linuxui | **go1.27.4** | 无（module tool 固定） | MyGo 0.8.3 原生 UI；纯 Go/无 cgo，可交叉编译；运行需 GTK3 |
 | C# SDK | dotnet 10 | — | 目标框架 net40 |
 
 两个路径在 `env.go` 顶部，可用环境变量覆盖，无需改代码：
@@ -2946,7 +2946,7 @@ tc.Eq(t, ".part 应已消失", tc.Exists(part), false)
 ### 七-A Linux UI（独立 Go module，不计入 135 条）
 
 > `client/aly-client-ui/aly-client-linuxui` 是 MyGo 0.8.3 原生 UI，独立
-> Go module（Go 1.27.3）；不能纳入 `test/tc` 的 go1.10.8/GOPATH 驱动。它的测试
+> Go module（Go 1.27.4）；不能纳入 `test/tc` 的 go1.10.8/GOPATH 驱动。它的测试
 > 在模块内 `go test ./...`，CI 在 Ubuntu 上跑；Windows 本地可跑跨平台部分，
 > Linux 专属收尾/进程测试用 `linux` 构建 tag。
 
@@ -8560,7 +8560,7 @@ linuxui 同构测试交叉编译验证（CI Ubuntu 实跑）。
 
 > **2026-11-13 修复后全量回归（最终证据）**：**147 PASS、1 SKIP、0 FAIL**（148 条全部执行）
 >
-> - 命令：`go test ./... -count=1 -timeout 240m -v`（目录 `test/tc`，Go 1.27.3 / amd64 / GOPATH 模式，`ALY_GO126` 指向现代 Go）
+> - 命令：`go test ./... -count=1 -timeout 240m -v`（目录 `test/tc`，Go 1.27.4 / amd64 / GOPATH 模式，`ALY_GO126` 指向现代 Go）
 > - 总耗时：52.2 分钟
 > - 证据日志：`test/tc/_regress_final.log`（逐用例 PASS/SKIP 行 + 耗时）
 > - 新增 139–148（审查修复回归）；修正 62/67/68/69/70（删除同步与软删除过滤新契约）、

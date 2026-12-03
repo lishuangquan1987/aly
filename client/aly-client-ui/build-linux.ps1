@@ -1,81 +1,67 @@
-param(
-    [string]$Go = $(if ($env:ALY_GO127) { $env:ALY_GO127 } else { "go" })
-)
+# Build Linux updater (aly-client) + MyGo native UI (aly-client-linuxui) for
+# amd64/arm64 — dockerized: everything runs INSIDE the golang:1.27.4-bookworm
+# container (use-once, --rm), driven through WSL by the bash twin script.
+#
+# Requirements: WSL with docker (image present; override with ALY_GO_IMAGE);
+# the Windows module cache is mounted read-write into the container so the
+# build can run offline. Artifact names and dist/ layout are unchanged:
+#   dist/linux-<arch>/aly-client + dist/linux-<arch>/aly-client-ui
+#
+# Optional env:
+#   ALY_GO_IMAGE     build image (default golang:1.27.4-bookworm)
+#   ALY_GOMODCACHE   module cache to mount (default <GOPATH>/pkg/mod)
 
 $ErrorActionPreference = "Stop"
 $ClientRoot = $PSScriptRoot
-$AlyClientRoot = Join-Path (Split-Path $ClientRoot -Parent) "aly-client"
-$UiRoot = Join-Path $ClientRoot "aly-client-linuxui"
-$Dist = Join-Path $ClientRoot "dist"
 
-# Native stderr (MyGo progress) is treated as a terminating error under Stop; collect it.
-function Invoke-Go {
-    param([string[]]$GoArgs)
-    $oldEap = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    $output = & $Go @GoArgs 2>&1
-    $code = $LASTEXITCODE
-    $ErrorActionPreference = $oldEap
-    foreach ($line in $output) {
-        if ($line -is [System.Management.Automation.ErrorRecord]) {
-            Write-Host $line.Exception.Message
-        } else {
-            Write-Host $line
+# Locate the bash twin script and translate the path for WSL (WSL reads the
+# Windows path directly under /mnt/<drive>).
+$sh = Join-Path $ClientRoot "build-linux.sh"
+if (-not (Test-Path $sh)) { throw "missing build-linux.sh next to this script" }
+
+# C:\path -> /mnt/c/path (WSL/docker mount form).
+function ToWslPath([string]$p) {
+    "/mnt/" + $p.Substring(0,1).ToLower() + $p.Substring(2).Replace("\", "/")
+}
+
+# Resolve the module cache. ALY_GOMODCACHE may already be in /mnt/... form
+# (as documented for direct WSL use) — pass it through untouched; otherwise
+# treat it as a Windows path and translate.
+if ($env:ALY_GOMODCACHE) {
+    if ($env:ALY_GOMODCACHE -like "/mnt/*") {
+        $wslCache = $env:ALY_GOMODCACHE
+    } else {
+        $wslCache = ToWslPath $env:ALY_GOMODCACHE
+        if (-not (Test-Path $env:ALY_GOMODCACHE)) {
+            throw "ALY_GOMODCACHE not found: $env:ALY_GOMODCACHE"
         }
     }
-    if ($code -ne 0) {
-        throw "go $($GoArgs -join ' ') failed (exit $code)"
+} else {
+    $gp = if ($env:GOPATH) { $env:GOPATH } else { Join-Path $env:USERPROFILE "go" }
+    $modCache = Join-Path $gp "pkg\mod"
+    if (-not (Test-Path $modCache)) {
+        throw "module cache not found: $modCache (run 'go mod download' once, or set ALY_GOMODCACHE)"
     }
+    $wslCache = ToWslPath $modCache
 }
 
-Invoke-Go -GoArgs @("version")
-$goDir = Split-Path $Go -Parent
-if ($goDir) { $env:PATH = $goDir + ";" + $env:PATH }
+# CRLF safety: build-linux.sh is checked out with CRLF on Windows; the script
+# rewrites itself to LF inside WSL on demand, so just invoke it via bash.
+$wslSh = ToWslPath (Join-Path $ClientRoot "build-linux.sh")
 
-# 1) Linux updater (aly-client, no .exe), Go 1.27, GOPATH mode.
-$gp = Join-Path $env:TEMP "aly-linux-gopath"
-if (Test-Path $gp) { Remove-Item $gp -Recurse -Force }
-New-Item -ItemType Directory -Path (Join-Path $gp "src\aly\client") -Force | Out-Null
-Copy-Item $AlyClientRoot (Join-Path $gp "src\aly\client\aly-client") -Recurse -Force
+$env:ALY_GOMODCACHE = $wslCache
+if ($env:ALY_GO_IMAGE) { $img = $env:ALY_GO_IMAGE } else { $img = "golang:1.27.4-bookworm" }
 
-$old = @{
-    GOPATH = $env:GOPATH; GO111MODULE = $env:GO111MODULE
-    GOOS = $env:GOOS; GOARCH = $env:GOARCH; CGO_ENABLED = $env:CGO_ENABLED
-}
-try {
-    $env:GOPATH = $gp
-    $env:GO111MODULE = "off"
-    $env:GOOS = "linux"
-    $env:CGO_ENABLED = "0"
-    foreach ($arch in @("amd64", "arm64")) {
-        $env:GOARCH = $arch
-        $outDir = Join-Path $Dist "linux-$arch"
-        New-Item -ItemType Directory -Path $outDir -Force | Out-Null
-        Invoke-Go -GoArgs @("build", "-trimpath", "-o", (Join-Path $outDir "aly-client"), "aly/client/aly-client")
-    }
-} finally {
-    foreach ($k in $old.Keys) {
-        if ($null -eq $old[$k]) { Remove-Item "Env:$k" -ErrorAction SilentlyContinue }
-        else { Set-Item "Env:$k" $old[$k] }
-    }
-}
-
-# Native stderr (MyGo progress) is treated as a terminating error under Stop; collect it.
-Push-Location $UiRoot
-try {
-    Invoke-Go -GoArgs @("tool", "mygo", "vet")
-    Invoke-Go -GoArgs @("test", "./...")
-    Invoke-Go -GoArgs @("tool", "mygo", "build", "-platform", "linux/amd64,linux/arm64")
-    foreach ($arch in @("amd64", "arm64")) {
-        $src = Join-Path $UiRoot "build\linux-$arch\aly-client-ui"
-        if (-not (Test-Path $src)) { throw "missing $src" }
-        $outDir = Join-Path $Dist "linux-$arch"
-        New-Item -ItemType Directory -Path $outDir -Force | Out-Null
-        Copy-Item $src (Join-Path $outDir "aly-client-ui") -Force
-    }
-} finally {
-    Pop-Location
+# wsl.exe writes the build's native stderr as ErrorRecords; keep
+# ErrorActionPreference=Continue around the call or Stop turns it terminating.
+$oldEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+& wsl bash -c "ALY_GOMODCACHE='$wslCache' ALY_GO_IMAGE='$img' bash '$wslSh'"
+$code = $LASTEXITCODE
+$ErrorActionPreference = $oldEap
+if ($code -ne 0) {
+    throw "build-linux.sh failed (exit $code)"
 }
 
 Write-Host "Built:"
-Get-ChildItem $Dist -Recurse -File | Select-Object FullName, Length
+Get-ChildItem (Join-Path $ClientRoot "dist") -Recurse -File | Select-Object FullName, Length
