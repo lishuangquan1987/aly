@@ -96,7 +96,15 @@ func (a *app) openAddProject() {
 	a.addOpen = true
 }
 
+// closeAddProject closes the wizard. Work in flight (fetching, initializing,
+// creating) keeps the dialog open — the X is disabled for the same reason, and
+// an Escape must not bypass that: the CLI process would keep running with the
+// state already discarded.
 func (a *app) closeAddProject() {
+	s := a.adding
+	if s != nil && (s.busy || s.creating) {
+		return
+	}
 	a.addOpen = false
 	a.adding = nil
 }

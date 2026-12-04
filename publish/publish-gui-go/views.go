@@ -113,9 +113,11 @@ func (a *app) view(c *ui.Context) {
 			}
 		}
 		// One-shot messages set by the actions become queued toasts, drawn in
-		// the window's lower right by toastOverlay.
+		// the window's lower right by toastOverlay. The kind follows the
+		// status tone the action set, so failures render as errors instead of
+		// neutral info bubbles (toastKind was never written before).
 		if a.toastMsg != "" {
-			a.notify(a.toastKind, a.toastMsg)
+			a.notify(toastKindOf(a.statusTone), a.toastMsg)
 			a.toastMsg, a.toastKind = "", toastInfo
 		}
 		a.toastOverlay(c)
@@ -422,8 +424,6 @@ func (a *app) projectRow(c *ui.Context, project ProjectConfig, selected bool, in
 func (a *app) content(c *ui.Context) {
 	ui.Column(c).Grow(1).Shrink(1).MinWidth(0).MinHeight(0).FillHeight().Children(func() {
 		if a.detail == nil {
-			p := a.pal(c)
-			_ = p
 			a.emptyState(c, iconFolder, a.t("content.emptyTitle"), a.t("content.emptyHint"), func() {
 				ui.Row(c).Wrap().Gap(6).Justify(ui.Center).Children(func() {
 					if a.buttonSized(c, a.t("toolbar.addServer"), a.t("toolbar.addServer"),
@@ -481,7 +481,6 @@ func (a *app) statusBar(c *ui.Context) {
 // editGroup edits one rule list: chips, an input with Add, and a folder/file
 // picker. Shared by the project settings dialog and the wizard's rules page.
 func (a *app) editGroup(c *ui.Context, label string, list *[]string, input *string, disabled bool, pick func()) {
-	p := a.pal(c)
 	add := func() {
 		if v := strings.TrimSpace(*input); v != "" {
 			*list = appendUnique(*list, v)
@@ -517,7 +516,6 @@ func (a *app) editGroup(c *ui.Context, label string, list *[]string, input *stri
 				pick()
 			}
 		})
-		_ = p
 	})
 }
 

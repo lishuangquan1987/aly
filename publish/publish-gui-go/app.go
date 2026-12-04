@@ -44,6 +44,9 @@ type app struct {
 	// (refresh, staging or publishing), shown under the toolbar and in the
 	// status bar.
 	busyText string
+	// busyOwner marks which detailState owns the window busy label (see
+	// beginBusyFor/endDetailBusy).
+	busyOwner *detailState
 
 	// details keeps per-project tab state (C# ProjectTabViewModel cache).
 	details map[string]*detailState
@@ -213,11 +216,15 @@ func (a *app) toggleLang() {
 		a.win.SetTitle(a.t("app.title"))
 	}
 	a.status = a.t("status.ready")
+	a.statusTone = toneSuccess
 	a.toastMsg = ""
-	if a.detail != nil && !a.detail.busy && !a.detail.uploading {
-		a.detail.status = a.tf("status.refreshed",
-			"unstaged", fmt.Sprint(len(a.detail.unstaged)),
-			"staged", fmt.Sprint(len(a.detail.staged)))
+	// Re-word the detail status only when it shows a successful refresh: a
+	// failure or CLI-missing caption must survive a language switch instead of
+	// being overwritten with a success count line.
+	if d := a.detail; d != nil && !d.busy && !d.uploading && a.statusTone == toneSuccess && d.loaded {
+		d.status = a.tf("status.refreshed",
+			"unstaged", fmt.Sprint(len(d.unstaged)),
+			"staged", fmt.Sprint(len(d.staged)))
 	}
 }
 
@@ -266,13 +273,19 @@ func (a *app) openSelected() {
 		a.detail.cancel()
 		a.detail.uploading = false
 		a.detail.cancel = nil
+		a.detail.uploadItems = nil
+		a.detail.uploadSummary = ""
+		a.detail.uploadText = ""
+		a.detail.uploadTotal = 0
+		a.detail.uploadDone = 0
+		a.detail.uploadFailed = 0
 		a.detail.status = a.t("publish.cancelled")
 	}
-	// A refresh/stage callback ignores itself when the visible detail changed;
-	// reset busy so the cached tab cannot come back permanently disabled.
-	if a.detail != nil {
-		a.detail.busy = false
-	}
+	// A refresh/stage callback already clears its own busy flags unconditionally
+	// (they run even when the user switched away), and endDetailBusy clears the
+	// window label by ownership: touching busy here would re-enable the actions
+	// while the operation still runs and let a stale callback clear the new
+	// tab's indicator.
 	if cached := a.details[key]; cached != nil {
 		a.detail = cached
 		return
@@ -332,6 +345,14 @@ func (a *app) post(fn func()) {
 // beginBusy shows work of unknown length in the window: the label under the
 // toolbar and the spinner in the status bar.
 func (a *app) beginBusy(text string) { a.busyText = text }
+
+// beginBusyFor is beginBusy with ownership: endDetailBusy clears the label
+// only for the detail that started it, so two tabs running the same operation
+// (equal captions) cannot clear each other's indicator.
+func (a *app) beginBusyFor(d *detailState) {
+	a.busyOwner = d
+	a.beginBusy(d.busyText)
+}
 
 // endBusy clears the window-level busy label.
 func (a *app) endBusy() { a.busyText = "" }

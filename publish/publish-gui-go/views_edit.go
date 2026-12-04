@@ -126,16 +126,16 @@ func (a *app) editConfigCard(c *ui.Context, e *editState, disabled bool) bool {
 		a.ruleGrid(c, disabled,
 			ruleGroup{a.t("edit.ignoreFolders"), &e.ignoreFolders, &e.newIgnoreFolder,
 				ignoreFolderSuggestions,
-				func() { a.pickFolderRules(&e.ignoreFolders, a.t("edit.ignoreFolders"), e.project.ProjectPath) }},
+				func() { a.pickFolderRules(e, &e.ignoreFolders, a.t("edit.ignoreFolders"), e.project.ProjectPath) }},
 			ruleGroup{a.t("edit.uncopyFolders"), &e.uncopyFolders, &e.newUncopyFolder,
 				ignoreFolderSuggestions,
-				func() { a.pickFolderRules(&e.uncopyFolders, a.t("edit.uncopyFolders"), e.project.ProjectPath) }},
+				func() { a.pickFolderRules(e, &e.uncopyFolders, a.t("edit.uncopyFolders"), e.project.ProjectPath) }},
 			ruleGroup{a.t("edit.ignoreFiles"), &e.ignoreFiles, &e.newIgnoreFile,
 				ignoreFileSuggestions,
-				func() { a.pickFileRules(&e.ignoreFiles, a.t("edit.ignoreFiles"), e.project.ProjectPath) }},
+				func() { a.pickFileRules(e, &e.ignoreFiles, a.t("edit.ignoreFiles"), e.project.ProjectPath) }},
 			ruleGroup{a.t("edit.uncopyFiles"), &e.uncopyFiles, &e.newUncopyFile,
 				ignoreFileSuggestions,
-				func() { a.pickFileRules(&e.uncopyFiles, a.t("edit.uncopyFiles"), e.project.ProjectPath) }},
+				func() { a.pickFileRules(e, &e.uncopyFiles, a.t("edit.uncopyFiles"), e.project.ProjectPath) }},
 		)
 	})
 	return submitted
@@ -185,18 +185,26 @@ func (a *app) cardSectionTitle(c *ui.Context, ic *ui.SVG, t tone, title string) 
 }
 
 // pickFolderRules opens the folder picker for one rule list, constraining the
-// choice to the project folder.
-func (a *app) pickFolderRules(list *[]string, title, projectPath string) {
+// choice to the project folder. The callback drops its writes when the dialog
+// it belongs to is gone (a late async pick result must not leak into a newly
+// opened edit dialog — saveEdit guards a.editing the same way).
+func (a *app) pickFolderRules(e *editState, list *[]string, title, projectPath string) {
 	a.pickFolder(true, title, func(paths []string) {
+		if a.editing != e {
+			return
+		}
 		for _, path := range paths {
 			a.addProjectPath(list, projectPath, path)
 		}
 	})
 }
 
-// pickFileRules opens the file picker for one rule list.
-func (a *app) pickFileRules(list *[]string, title, projectPath string) {
+// pickFileRules opens the file picker for one rule list, with the same guard.
+func (a *app) pickFileRules(e *editState, list *[]string, title, projectPath string) {
 	a.pickFiles(title, func(paths []string) {
+		if a.editing != e {
+			return
+		}
 		for _, path := range paths {
 			a.addProjectPath(list, projectPath, path)
 		}

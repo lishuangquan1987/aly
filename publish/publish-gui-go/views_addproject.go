@@ -268,7 +268,11 @@ func (a *app) addProjectLocalModal(c *ui.Context, s *addProjectState) {
 				a.addProjectStepper(c, addStageLocal)
 				project, _ := s.selectedProject()
 				a.addProjectSelectedCard(c, project)
-				stateText := pathStateText(a.lang, projectPathState(s.path, a.projects))
+				// One stat/read per frame: the path state hits the disk, and the
+				// view rebuilds on every keystroke, so it is computed once here
+				// and reused by the field's error/description and the hint.
+				pathState := projectPathState(s.path, a.projects)
+				stateText := pathStateText(a.lang, pathState)
 				pathField := a.field(c, a.t("addProject.path"), func() {
 					changed := false
 					row := ui.Row(c).Gap(6)
@@ -294,18 +298,19 @@ func (a *app) addProjectLocalModal(c *ui.Context, s *addProjectState) {
 						changed = true
 					}
 					if changed {
-						a.refreshAddProjectLocal(s)
-						stateText = pathStateText(a.lang, projectPathState(s.path, a.projects))
+						// Re-evaluate once for the next frame; this pass keeps
+						// serving the state computed above.
+						a.post(func() {})
 					}
 				})
-				switch state := projectPathState(s.path, a.projects); state {
+				switch pathState {
 				case pathMissing, pathListed:
 					// A problem shows on the field itself, in the danger tone.
 					pathField.Error(stateText)
 				default:
 					pathField.Description(stateText)
 				}
-				if projectPathState(s.path, a.projects) == pathEmpty {
+				if pathState == pathEmpty {
 					ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 						ui.Icon(c, iconFolderOpen).FontSize(12).TextColor(a.pal(c).textThird)
 						ui.Text(c, a.t("addProject.dropHint")).FontSize(fontMicro).

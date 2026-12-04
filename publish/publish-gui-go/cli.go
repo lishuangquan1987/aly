@@ -39,11 +39,11 @@ type StatusData struct {
 }
 
 type ChangeLog struct {
-	ID      int    `json:"id"`
-	Project int    `json:"project_id"`
-	Version string `json:"version"`
+	ID      int      `json:"id"`
+	Project int      `json:"project_id"`
+	Version string   `json:"version"`
 	Logs    []string `json:"logs"`
-	Time    string `json:"time"`
+	Time    string   `json:"time"`
 	// 审查修复（code-review-2026-11-23 #17）：服务端/CLI 均已支持该字段，
 	// GUI 模型此前缺失导致详情页永远显示不出"更新后脚本"配置。
 	AfterApplyUpdateScript string `json:"after_apply_update_script"`

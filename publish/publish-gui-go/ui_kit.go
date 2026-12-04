@@ -316,15 +316,6 @@ func (a *app) statusTag(c *ui.Context, status string) ui.Element {
 
 // -------------------------------------------------------------- containers --
 
-// card is the raised surface sections live on.
-func (a *app) card(c *ui.Context, build func()) ui.Element {
-	p := a.pal(c)
-	e := ui.Column(c).Gap(10).Padding(14).Background(p.card).Border(1, p.border).
-		Radius(12).Shadow(0, 1, 3, 0, p.shadow)
-	e.Children(build)
-	return e
-}
-
 // iconTile is the tinted rounded square inside an interactive row (a sidebar
 // project, a fetched server project). Decorative headers use plainIcon, which
 // never changes under the pointer: only icon buttons answer hover.
@@ -350,22 +341,6 @@ func (a *app) plainIcon(c *ui.Context, ic *ui.SVG, t tone, size float32) {
 // brandTile is the app mark in the toolbar.
 func (a *app) brandTile(c *ui.Context, size float32) {
 	a.plainIcon(c, iconCloud, tonePrimary, size*0.94)
-}
-
-// cardHeader is the title row of a card: icon, title, count, actions.
-func (a *app) cardHeader(c *ui.Context, ic *ui.SVG, title string, count int, actions func()) {
-	p := a.pal(c)
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-		a.plainIcon(c, ic, tonePrimary, 18)
-		ui.Text(c, title).FontSize(fontSection).FontWeight(600).TextColor(p.text).SingleLine()
-		if count >= 0 {
-			a.countTag(c, count, toneNeutral)
-		}
-		ui.Box(c).Grow(1)
-		if actions != nil {
-			actions()
-		}
-	})
 }
 
 // divider is the hairline between sections.
@@ -529,6 +504,21 @@ type toast struct {
 }
 
 const toastDuration = 4 * time.Second
+
+// toastKindOf maps a status tone to the toast kind with the matching icon and
+// colour, so one-shot messages render with the severity their action chose.
+func toastKindOf(t tone) toastKind {
+	switch t {
+	case toneSuccess:
+		return toastSuccess
+	case toneWarning:
+		return toastWarning
+	case toneDanger:
+		return toastError
+	default:
+		return toastInfo
+	}
+}
 
 // notify queues a toast. It is shown by toastOverlay on the next frame and
 // retires itself after toastDuration.

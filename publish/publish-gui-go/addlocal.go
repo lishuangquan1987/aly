@@ -35,6 +35,11 @@ func (a *app) addLocalProject() {
 }
 
 func (a *app) closeLocalPreview() {
+	// Work in flight keeps the dialog open (the X is disabled for the same
+	// reason); Escape must not bypass it and orphan the running CLI.
+	if p := a.localPreview; p != nil && p.busy {
+		return
+	}
 	a.localPreviewOpen = false
 	a.localPreview = nil
 }

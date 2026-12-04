@@ -17,7 +17,6 @@ type palette struct {
 	bg        ui.Color
 	bgAlt     ui.Color
 	card      ui.Color
-	cardHover ui.Color
 	fill      ui.Color
 	fillHover ui.Color
 	fillPress ui.Color
@@ -92,7 +91,6 @@ func newLightPalette(accent ui.Color) palette {
 		bg:           ui.Hex("#F1F3F7"),
 		bgAlt:        ui.Hex("#FBFCFE"),
 		card:         ui.Hex("#FFFFFF"),
-		cardHover:    ui.Hex("#F8FAFD"),
 		fill:         ui.Hex("#F2F4F8"),
 		fillHover:    ui.Hex("#E9EDF4"),
 		fillPress:    ui.Hex("#DFE5EE"),
@@ -140,7 +138,6 @@ func newDarkPalette(accent ui.Color) palette {
 		bg:           ui.Hex("#121317"),
 		bgAlt:        ui.Hex("#181A1F"),
 		card:         ui.Hex("#1E2026"),
-		cardHover:    ui.Hex("#23262D"),
 		fill:         ui.Hex("#262932"),
 		fillHover:    ui.Hex("#2D313B"),
 		fillPress:    ui.Hex("#363B47"),

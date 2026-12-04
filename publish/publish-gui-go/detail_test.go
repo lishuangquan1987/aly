@@ -220,15 +220,24 @@ func TestDetailHeaderTexts(t *testing.T) {
 	}
 }
 
-// TestDetailBusyRow checks the detail work caption appears next to a spinner
-// while an operation runs.
-func TestDetailBusyRow(t *testing.T) {
+// TestDetailBusyNoReflow checks the busy work shows without reflow: the
+// caption stays in the status bar (spinner there) and the detail page draws
+// no busy row of its own — a row appearing mid-session shifted the split and
+// the whole page for the duration of every action.
+func TestDetailBusyNoReflow(t *testing.T) {
 	a := detailTestApp()
-	a.detail.busy = true
-	a.detail.busyText = a.t("changes.staging")
 	tt := ui.NewTester(a.view, 1440, 900)
-	if !tt.HasText(a.t("changes.staging")) {
-		t.Fatalf("busy caption missing; texts=%q", tt.Texts())
+
+	staging := a.t("changes.staging")
+	a.detail.busy = true
+	a.detail.busyText = staging
+	a.beginBusy(staging) // what stageAll/stageSelected do on the main thread
+	tt.Frame()
+	if a.busyText != staging {
+		t.Fatalf("window busy label = %q, want %q", a.busyText, staging)
+	}
+	if !tt.HasText(staging) {
+		t.Fatalf("busy caption missing from the window; texts=%q", tt.Texts())
 	}
 }
 

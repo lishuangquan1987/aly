@@ -22,24 +22,18 @@ const (
 
 // detailView is the right-hand project page: header, changes above/below
 // split, publish panel and version history.
+//
+// The page never inserts or removes a busy row: a row that appears only while
+// a refresh runs shifts the whole layout for its duration (the C# busy bar
+// pushed the changes pane down for every action). Work is shown without
+// reflow instead — the toolbar progress hairline, the status-bar spinner,
+// the first-load skeleton overlay and the upload card.
 func (a *app) detailView(c *ui.Context, d *detailState) {
 	root := ui.Column(c).Grow(1).FillHeight().MinHeight(0).Gap(12).Padding(detailPadding)
 	root.Children(func() {
 		a.detailHeader(c, d)
-		if d.busy {
-			a.busyRow(c, a.detailBusyText(d))
-		}
 		a.detailSplit(c, d, root)
 	})
-}
-
-// detailBusyText names the detail work underway, with a generic caption when
-// the operation did not set one.
-func (a *app) detailBusyText(d *detailState) string {
-	if d != nil && d.busyText != "" {
-		return d.busyText
-	}
-	return a.t("changes.reading")
 }
 
 // detailHeader shows the project identity and the header actions.
@@ -53,9 +47,6 @@ func (a *app) detailHeader(c *ui.Context, d *detailState) {
 				ui.Text(c, d.project.DisplayName).FontSize(fontTitle).FontWeight(650).
 					TextColor(p.text).SingleLine()
 				a.versionTag(c, d.currentVersion)
-				if d.busy {
-					a.busyRow(c, a.detailBusyText(d))
-				}
 			})
 			ui.Text(c, d.project.ProjectPath).FontSize(fontCaption).TextColor(p.textThird).
 				SingleLine().Selectable().Tooltip(d.project.ProjectPath)
@@ -88,7 +79,6 @@ func (a *app) detailSplit(c *ui.Context, d *detailState, root ui.Element) {
 	if total < detailMinSide+detailMinChanges+detailSplitDivider {
 		total = detailMinSide + detailMinChanges + detailSplitDivider
 	}
-	d.splitTotal = total
 	side := clampSideWidth(total, d.splitW)
 	d.changesWidth = total - side - detailSplitDivider
 	d.splitW = side
@@ -456,10 +446,13 @@ func (a *app) publishView(c *ui.Context, d *detailState) {
 						})
 					})
 					a.field(c, a.t("publish.notes"), func() {
-						// A fixed height keeps the form's size stable; long
-						// notes scroll inside the text area.
+						// The area grows with its content (up to ~8 lines) and
+						// scrolls inside the form's own scroll afterwards, so
+						// the tail of a long note is visible without a
+						// scrollbar fight (the fixed 110px height clipped the
+						// last lines and the caret refused to reveal them).
 						ui.TextArea(c, &d.notes).Placeholder(a.t("publish.notesHint")).
-							Label(a.t("publish.notes")).Height(110).Radius(8)
+							Label(a.t("publish.notes")).Lines(3, 8).Radius(8)
 					})
 					ui.Collapsible(c, a.t("publish.advanced"), &d.advancedOpen, func() {
 						ui.Column(c).Gap(10).PaddingY(2).Children(func() {
@@ -501,11 +494,13 @@ func (a *app) uploadCard(c *ui.Context, d *detailState) {
 		if d.uploadText != "" {
 			a.busyRow(c, d.uploadText)
 		}
-		label := a.t("publish.uploading")
+		// The caption already names the current file (uploadText); the bar's
+		// own label stays placeholder-free or the braces would show verbatim.
 		if d.uploadTotal > 0 {
-			ui.Progress(c, float64(d.uploadDone+d.uploadFailed)/float64(d.uploadTotal)).Label(label)
+			ui.Progress(c, float64(d.uploadDone+d.uploadFailed)/float64(d.uploadTotal)).
+				Label(a.t("publish.uploadTitle"))
 		} else {
-			ui.Progress(c, -1).Label(label)
+			ui.Progress(c, -1).Label(a.t("publish.uploadTitle"))
 		}
 		if d.uploadSummary != "" {
 			ui.Text(c, d.uploadSummary).FontSize(fontMicro).TextColor(p.textSecond).SingleLine()
@@ -587,11 +582,8 @@ func (a *app) historyView(c *ui.Context, d *detailState) {
 			log := logs[row]
 			switch col {
 			case 0:
-				if row == 0 {
-					a.tagIcon(c, log.Version, iconTag, tonePrimary)
-				} else {
-					a.tag(c, log.Version, toneNeutral)
-				}
+				// A plain tag: the icon next to the version read as noise.
+				a.tag(c, log.Version, toneNeutral)
 			case 1:
 				ui.Text(c, log.Time).FontSize(fontMicro).TextColor(p.textSecond).SingleLine()
 			case 2:

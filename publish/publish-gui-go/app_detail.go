@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 )
@@ -47,9 +48,13 @@ type detailState struct {
 	uploadSummary string
 	cancel        context.CancelFunc
 
-	// busyText labels the detail work underway (refresh, stage, publish);
-	// the page shows it next to a spinner where C# shows a ProgressBar.
+	// busyText labels the detail work underway (refresh, stage, publish).
 	busyText string
+	// busyOwner marks which detailState owns the window-level busy label, so
+	// endDetailBusy clears only its own work: two tabs running the same
+	// operation share the caption text, and clearing by text let the first
+	// finisher hide the second's progress.
+	busyOwner *detailState
 	// initialLoading draws the first-load skeleton until the first refresh
 	// attempt of this tab finishes; loaded remembers that attempt (the C#
 	// view model's _hasLoaded).
@@ -59,9 +64,6 @@ type detailState struct {
 	// (380 default, clamped to 300..540). ui.Split wants the first pane's
 	// width, so the view converts it while building.
 	splitW float32
-	// splitTotal is the split's width as last laid out. The view measures it
-	// from the previous frame so the clamp stays exact after a window resize.
-	splitTotal float32
 	// changesWidth is the changes card's width in the last layout, so its
 	// tables can drop columns when the window is narrow.
 	changesWidth float32
@@ -94,11 +96,15 @@ func (a *app) refreshDetail() {
 	d.busyText = a.t("changes.reading")
 	d.status = d.busyText
 	d.initialLoading = !d.loaded
-	busyLabel := d.busyText
-	a.beginBusy(busyLabel)
+	a.beginBusyFor(d)
 
 	path := d.project.ProjectPath
-	shared, _ := loadShared(path)
+	shared, sharedErr := loadShared(path)
+	if sharedErr != nil {
+		// The form fields the shared config feeds (server/project name) stay
+		// empty; record why so a silent force-update misread is traceable.
+		log.Printf("loadShared(%s) failed: %v", path, sharedErr)
+	}
 	cli := a.cli
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -107,8 +113,13 @@ func (a *app) refreshDetail() {
 		logs, logErr := cli.logs(ctx, path, 20)
 		var info ProjectInfo
 		var infoErr error
-		if shared.ServerURL != "" && shared.ProjectName != "" {
+		// Only a projectInfo that actually ran may claim forceKnown; skipping
+		// it (no server URL/name, or loadShared failed) must leave the tri-state
+		// "unknown" or a push would clear/set the server's force-update flag.
+		infoFetched := false
+		if sharedErr == nil && shared.ServerURL != "" && shared.ProjectName != "" {
 			info, infoErr = cli.projectInfo(ctx, shared.ServerURL, shared.ProjectName)
+			infoFetched = true
 		}
 		a.post(func() {
 			// Whatever happened, the detail is no longer busy and the first
@@ -117,7 +128,7 @@ func (a *app) refreshDetail() {
 			d.busyText = ""
 			d.initialLoading = false
 			d.loaded = true
-			a.endDetailBusy(busyLabel)
+			a.endDetailBusy(d)
 			if a.detail != d {
 				return
 			}
@@ -146,7 +157,7 @@ func (a *app) refreshDetail() {
 				}
 			}
 			d.shared = shared
-			if infoErr == nil {
+			if infoFetched && infoErr == nil {
 				d.forceUpdate = info.ForceUpdate
 				d.forceKnown = true
 			}
@@ -209,8 +220,7 @@ func (a *app) stageAll(staged bool) {
 	d.busy = true
 	d.busyText = a.stageBusyText(staged)
 	d.status = d.busyText
-	busyLabel := d.busyText
-	a.beginBusy(busyLabel)
+	a.beginBusyFor(d)
 
 	path := d.project.ProjectPath
 	cli := a.cli
@@ -228,7 +238,7 @@ func (a *app) stageAll(staged bool) {
 				d.busy = false
 				d.busyText = ""
 			}
-			a.endDetailBusy(busyLabel)
+			a.endDetailBusy(d)
 			if a.detail != d {
 				return
 			}
@@ -268,8 +278,7 @@ func (a *app) stageSelected(staged bool) {
 	d.busy = true
 	d.busyText = a.stageBusyText(staged)
 	d.status = d.busyText
-	busyLabel := d.busyText
-	a.beginBusy(busyLabel)
+	a.beginBusyFor(d)
 
 	path := d.project.ProjectPath
 	cli := a.cli
@@ -287,7 +296,7 @@ func (a *app) stageSelected(staged bool) {
 				d.busy = false
 				d.busyText = ""
 			}
-			a.endDetailBusy(busyLabel)
+			a.endDetailBusy(d)
 			if a.detail != d {
 				return
 			}
@@ -336,12 +345,14 @@ func (a *app) publish() {
 		}
 		return
 	}
-	d.staged = staged
+	// Validate the form before touching the staged list: an early return below
+	// must not leave a rewritten d.staged behind (the deleted rows dropped).
 	version := strings.TrimSpace(d.newVersion)
 	notes := strings.TrimSpace(d.notes)
 	if version == "" || notes == "" {
 		return
 	}
+	d.staged = staged
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	d.cancel = cancel
 	d.uploading = true
@@ -351,8 +362,7 @@ func (a *app) publish() {
 	d.uploadFailed = 0
 	d.uploadText = a.tf("publish.preparingCount", "count", fmt.Sprint(d.uploadTotal))
 	d.uploadSummary = ""
-	busyLabel := d.uploadText
-	a.beginBusy(busyLabel)
+	a.beginBusyFor(d)
 
 	path := d.project.ProjectPath
 	script := strings.TrimSpace(d.script)
@@ -413,7 +423,7 @@ func (a *app) publish() {
 				d.uploadDone = 0
 				d.uploadFailed = 0
 			}
-			a.endDetailBusy(busyLabel)
+			a.endDetailBusy(d)
 			if a.detail != d {
 				return
 			}
@@ -522,11 +532,13 @@ func applyUploadProgress(a *app, d *detailState, p UploadProgress) {
 	}
 }
 
-// endDetailBusy clears the window busy label only when it still belongs to
-// the operation that is finishing, so a stale refresh on a switched-away tab
-// cannot hide the new tab's work.
-func (a *app) endDetailBusy(label string) {
-	if label != "" && a.busyText == label {
+// endDetailBusy clears the window busy label only when this detail still owns
+// it, so a stale refresh on a switched-away tab cannot hide the visible tab's
+// work (two tabs can run the same operation: the caption text matches but the
+// owner does not).
+func (a *app) endDetailBusy(d *detailState) {
+	if a.busyOwner == d {
+		a.busyOwner = nil
 		a.endBusy()
 	}
 }
